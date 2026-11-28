@@ -1,0 +1,107 @@
+# =====================================================================
+# committor_run.in
+#
+# Single committor trial trajectory for nanopore wetting-dewetting.
+# From a candidate transition-state configuration (DATAFILE), assign
+# fresh Maxwell-Boltzmann velocities (SEED) and propagate until the
+# system commits to the hydrated basin A (rho_pore >= nA) or the
+# dewetted basin B (rho_pore <= nB), or until MAXSTEPS is reached.
+#
+# The committor p_B is the fraction of trials (typically 50 per
+# configuration) ending in basin B. Configurations with
+# 0.3 <= p_B <= 0.7 are retained as transition states.
+#
+# Usage (variables supplied on the command line):
+#   lmp_mpi -i committor_run.in \
+#       -var DATAFILE ts_candidate_01.data -var SEED 48271
+#
+# Output: state_${DATAFILE}_${SEED}.dat containing A, B or I.
+# =====================================================================
+
+# -------------------- Adjustable parameters --------------------
+variable        MAXSTEPS       equal 200000   # 200 ps at 1 fs/step
+variable        pore_radii_eff equal 4.7      # effective pore radius (A)
+variable        pore_height    equal 8.0      # pore region height (A)
+variable        nA             equal 0.65     # hydrated-basin threshold
+variable        nB             equal 0.25     # dewetted-basin threshold
+
+# -------------------- 1. Initialization --------------------
+units           real
+boundary        p p p
+atom_style      full
+read_data       ${DATAFILE}
+
+group           pore type 1
+group           water type 2 3
+group           water_o type 3
+
+# -------------------- 2. Force field (SPC/E water, LJ walls) -------
+pair_style      lj/cut/coul/long 10.0 10.0
+pair_coeff      1 1 0.0712 3.9
+pair_coeff      3 3 0.155 3.166
+pair_coeff      1 3 0.25 3.42692      # wall-oxygen (sets wettability)
+pair_coeff      1 2 0.0 0.0
+pair_coeff      2 3 0.0 0.0
+pair_coeff      2 2 0.0 0.0
+
+bond_style      harmonic
+bond_coeff      1 1000.0 0.9572
+angle_style     harmonic
+angle_coeff     1 55.0 104.52
+
+set             type 3 charge -0.8476
+set             type 2 charge  0.4238
+set             type 1 charge  0.0
+
+kspace_style    pppm 1.0e-4
+neighbor        2.0 bin
+neigh_modify    every 10 delay 0 check no
+
+# Freeze wall atoms
+fix             12 pore setforce 0.0 0.0 0.0
+
+timestep        1.0
+
+# -------------------- 3. Fresh Maxwell-Boltzmann velocities --------
+velocity        water create 300.0 ${SEED} rot yes dist gaussian
+
+# -------------------- 4. Rigid SPC/E constraints -------------------
+fix             shakeh2o water shake 1.0e-4 200 0 b 1 a 1
+
+# -------------------- 5. NPT (pressure coupled along z) ------------
+fix             npt1 water npt temp 300.0 300.0 100.0 z 1.0 1.0 1000.0
+compute         new water temp/com
+fix_modify      npt1 temp new
+
+thermo          100
+thermo_style    custom step temp pe ke density
+
+# -------------------- 6. Order parameter ---------------------------
+# Pore region: the membrane is solid, so a wide cylinder over the
+# constriction z-range selects only pore water.
+region          pore_1 cylinder z 30 30 20 -4.0 4.0 units box
+group           pore_water dynamic water_o region pore_1
+
+# Normalized pore density rho_pore = (N/V_eff) / rho_bulk,
+# with rho_bulk = 53.67 mol/L; the factor 1660.539 converts
+# (molecules/A^3) / (mol/L) to a dimensionless ratio
+# (1 mol/L = 6.02214e-4 molecules/A^3; 1/6.02214e-4 = 1660.539).
+variable        V_pore     equal v_pore_height*3.1416*(${pore_radii_eff})^2
+variable        h2o_number equal count(pore_water)
+variable        rho_pore_1 equal v_h2o_number/v_V_pore
+variable        n_bulk     equal 53.67
+variable        rho_pore   equal v_rho_pore_1/v_n_bulk*1660.539
+
+# Halt as soon as either basin is reached
+variable        halt_check equal "(v_rho_pore >= v_nA) || (v_rho_pore <= v_nB)"
+fix             halt1 all halt 1 v_halt_check > 0.5 error soft
+
+# -------------------- 7. Propagate ---------------------------------
+run             ${MAXSTEPS}
+
+# -------------------- 8. Record final basin ------------------------
+if "${rho_pore} >= ${nA}" then "shell echo A > state_${DATAFILE}_${SEED}.dat"
+if "${rho_pore} <= ${nB}" then "shell echo B > state_${DATAFILE}_${SEED}.dat"
+if "${rho_pore} < ${nA} && ${rho_pore} > ${nB}" then "shell echo I > state_${DATAFILE}_${SEED}.dat"
+
+print "Done"

@@ -13,8 +13,8 @@ committor workflow.
 | File | Purpose | Related to |
 |---|---|---|
 | `fit_state_lifetimes.py` | Open/closed state classification (Schmitt trigger, thresholds 0.65/0.25), lifetime extraction with censoring, censored maximum-likelihood fits (single-exponential, lognormal, biexponential), AIC/AICc/BIC model selection, Kaplan-Meier curves, bootstrap selection stability | Fig. 2c-d; Supplementary Figs. 3-4; Supplementary Note 2 |
-| `aimless_shooting.py` | Three-point aimless shooting (Peters & Trout, 2006) driver for LAMMPS: harvests wetting-dewetting transition paths, records shooting-point collective variables and branch endpoints; supports checkpoint/restart | Fig. 3; Methods |
-| `committor.in` | LAMMPS input for a single committor trial: fresh Maxwell-Boltzmann velocities, propagation with `fix halt` until the hydrated (A) or dewetted (B) basin is reached | Fig. 3; Methods |
+| `aimless_shooting.py` | Three-point aimless shooting (Peters & Trout, 2006) driver for LAMMPS: harvests wetting-dewetting transition paths, records shooting-point collective variables and branch endpoints; supports checkpoint/restart | Fig. 4; Methods |
+| `committor.in` | LAMMPS input for a single committor trial: fresh Maxwell-Boltzmann velocities, propagation with `fix halt` until the hydrated (A) or dewetted (B) basin is reached | Fig. 4; Methods |
 
 ## Usage
 
